@@ -9,7 +9,7 @@ visit() { while :; do curl -s -o /dev/null -m 5 "http://127.0.0.1:$HTTP_PORT/" |
 inside() { dc exec -T app node -e "$1"; }
 messages() { dc exec -T notify node -e 'fetch("http://127.0.0.1:9000/messages").then(r=>r.json()).then(m=>m.forEach(x=>console.log([x.name,x.status,x.text].join("\t"))))'; }
 await() { # await <alert> <firing|resolved> <limit in seconds>: prints how long it took
-  local from=$SECONDS; until messages | cut -f1,2 | grep -qx "$1	$2"; do (( SECONDS - from > $3 )) && { echo "No '$2' message for $1 after $3 s" >&2; exit 1; }; sleep 1; done; echo $(( SECONDS - from ))
+  local from=$SECONDS; until messages | cut -f1,2 | grep -x "$1	$2" >/dev/null; do (( SECONDS - from > $3 )) && { echo "No '$2' message for $1 after $3 s" >&2; exit 1; }; sleep 1; done; echo $(( SECONDS - from ))
 }
 visitor=""; finish() { [ -n "$visitor" ] && kill "$visitor" 2>/dev/null; [ "${KEEP:-0}" = 1 ] || dc down -v >/dev/null 2>&1; }; trap finish EXIT
 
