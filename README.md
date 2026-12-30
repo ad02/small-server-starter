@@ -56,7 +56,7 @@ Point your domain at the `address` it prints. `terraform destroy` removes everyt
 
 - `terraform test`: 7 checks against a pretend AWS, including that only ports 80 and 443 are open.
 - `promtool test rules`: 6 situations, including two that must stay quiet.
-- The practice outage, on a real machine: the first message came after 90 seconds, and there were no false alarms.
+- The practice outage, on a real machine, run twice. The first message came after 90 and 86 seconds, and there were no false alarms.
 - A Trivy scan. Two remarks are left on purpose: the server may call any web address, because updates and certificates come from many places, and network flow logs are off, because they cost extra and nobody would read them here.
 
 **Not tested:** `terraform apply` on a real AWS account.

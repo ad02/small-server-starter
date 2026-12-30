@@ -4,8 +4,8 @@
 
 | What I broke | Time until the message | Time until "fixed" |
 |---|---|---|
-| The app stopped | 90 s | 60 s |
-| One visit in four ended in an error | 103 s | 119 s |
+| The app stopped | 86 s | 59 s |
+| One visit in four ended in an error | 104 s | 120 s |
 
 False alarms in the two quiet minutes: 0. Extra messages during the first outage: 0.
 
