@@ -1,0 +1,63 @@
+# Each alert says what is wrong and what to do first. If nobody would act on it, it isn't here.
+groups:
+  - name: visitors
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="visitor"} == 0
+        for: 1m
+        labels: { severity: now }
+        annotations:
+          summary: "The website doesn't open."
+          action: "Check that the app container is running, then look at the last change."
+
+      - alert: ManyErrors
+        expr: sum(rate(http_requests_total{code=~"5.."}[2m])) / sum(rate(http_requests_total[2m])) > 0.05
+        for: 1m
+        labels: { severity: now }
+        annotations:
+          summary: "More than 5 in 100 visits end in an error."
+          action: "Read the app's log and undo the last change if it started there."
+
+      - alert: SlowPages
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[2m]))) > 1
+        for: 2m
+        labels: { severity: today }
+        annotations:
+          summary: "The slowest visits take more than a second."
+          action: "Compare with processor and memory use before touching the app."
+
+      - alert: CertificateEndsSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 86400
+        for: 1h
+        labels: { severity: today }
+        annotations:
+          summary: "The security certificate ends within two weeks."
+          action: "Caddy should have renewed it by now. Read its log to see why it didn't."
+
+  - name: machine
+    rules:
+      - alert: DiskFillingUp
+        expr: |
+          node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.25
+          and predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[6h], 3 * 86400) < 0
+        for: 30m
+        labels: { severity: today }
+        annotations:
+          summary: "The disk will be full within three days."
+          action: "Find what is growing. Logs and old images are the usual cause."
+
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 5m
+        labels: { severity: today }
+        annotations:
+          summary: "Less than a tenth of the memory is free."
+          action: "See which container grew, then restart that one."
+
+      - alert: NotBeingWatched
+        expr: up == 0
+        for: 2m
+        labels: { severity: today }
+        annotations:
+          summary: "Monitoring can't reach {{ $labels.job }}."
+          action: "Silence isn't good news. Check that container first."

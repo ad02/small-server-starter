@@ -1,0 +1,2 @@
+# The addresses to open every 15 seconds. On a real server this is your own https address.
+- targets: ["http://web/"]

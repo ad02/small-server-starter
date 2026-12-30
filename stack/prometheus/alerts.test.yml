@@ -1,0 +1,75 @@
+# Run with: promtool test rules alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: the site is down for two minutes
+    interval: 15s
+    input_series:
+      - { series: 'probe_success{job="visitor",page="http://web/"}', values: "1x4 0x8 1x4" }
+    alert_rule_test:
+      - { eval_time: 1m30s, alertname: SiteDown, exp_alerts: [] }
+      - eval_time: 2m30s
+        alertname: SiteDown
+        exp_alerts:
+          - exp_labels: { severity: now, job: visitor, page: "http://web/" }
+            exp_annotations: { summary: "The website doesn't open.", action: "Check that the app container is running, then look at the last change." }
+      - { eval_time: 3m45s, alertname: SiteDown, exp_alerts: [] }
+
+  - name: one failed look isn't an outage
+    interval: 15s
+    input_series:
+      - { series: 'probe_success{job="visitor",page="http://web/"}', values: "1x4 0 1x10" }
+    alert_rule_test:
+      - { eval_time: 1m15s, alertname: SiteDown, exp_alerts: [] }
+      - { eval_time: 3m, alertname: SiteDown, exp_alerts: [] }
+
+  - name: one error in fifty is normal, one in five is not
+    interval: 15s
+    input_series:
+      - { series: 'http_requests_total{code="200"}', values: "0+49x20 980+40x20" }
+      - { series: 'http_requests_total{code="500"}', values: "0+1x20 20+10x20" }
+    alert_rule_test:
+      - { eval_time: 4m30s, alertname: ManyErrors, exp_alerts: [] }
+      - eval_time: 9m
+        alertname: ManyErrors
+        exp_alerts:
+          - exp_labels: { severity: now }
+            exp_annotations: { summary: "More than 5 in 100 visits end in an error.", action: "Read the app's log and undo the last change if it started there." }
+
+  - name: slow pages
+    interval: 15s
+    input_series:
+      - { series: 'http_request_duration_seconds_bucket{le="1"}', values: "0+5x40" }
+      - { series: 'http_request_duration_seconds_bucket{le="2.5"}', values: "0+10x40" }
+      - { series: 'http_request_duration_seconds_bucket{le="+Inf"}', values: "0+10x40" }
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SlowPages
+        exp_alerts:
+          - exp_labels: { severity: today }
+            exp_annotations: { summary: "The slowest visits take more than a second.", action: "Compare with processor and memory use before touching the app." }
+
+  - name: a disk that is small but steady is left alone, one that shrinks is not
+    interval: 5m
+    input_series:
+      - { series: 'node_filesystem_avail_bytes{mountpoint="/",instance="steady"}', values: "20x100" }
+      - { series: 'node_filesystem_size_bytes{mountpoint="/",instance="steady"}', values: "100x100" }
+      - { series: 'node_filesystem_avail_bytes{mountpoint="/",instance="shrinking"}', values: "24-0.1x100" }
+      - { series: 'node_filesystem_size_bytes{mountpoint="/",instance="shrinking"}', values: "100x100" }
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: DiskFillingUp
+        exp_alerts:
+          - exp_labels: { severity: today, mountpoint: "/", instance: shrinking }
+            exp_annotations: { summary: "The disk will be full within three days.", action: "Find what is growing. Logs and old images are the usual cause." }
+
+  - name: a watcher that stops answering is reported
+    interval: 15s
+    input_series:
+      - { series: 'up{job="app",instance="app:8080"}', values: "1x4 0x20" }
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: NotBeingWatched
+        exp_alerts:
+          - exp_labels: { severity: today, job: app, instance: "app:8080" }
+            exp_annotations: { summary: "Monitoring can't reach app.", action: "Silence isn't good news. Check that container first." }

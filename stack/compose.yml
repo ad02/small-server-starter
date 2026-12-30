@@ -1,0 +1,98 @@
+# Everything runs in containers. Only Caddy is open to the internet; Grafana listens on the server itself.
+name: starter
+
+x-safe: &safe
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  web:
+    <<: *safe
+    image: caddy:2.11.9-alpine
+    cap_add: [NET_BIND_SERVICE]
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:-:80}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    networks: [front, watch]
+    mem_limit: 128m
+
+  app:
+    <<: *safe
+    image: node:24.24.0-alpine
+    command: ["node", "/app/server.js"]
+    user: node
+    read_only: true
+    environment: { DRILL: "${DRILL:-0}" }
+    volumes: ["./app:/app:ro"]
+    networks: [front, watch]
+    mem_limit: 128m
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"], interval: 10s, timeout: 3s, retries: 3 }
+
+  prometheus:
+    <<: *safe
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d", "--storage.tsdb.retention.size=2GB"]
+    volumes: ["./prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
+    networks: [watch]
+    mem_limit: 512m
+
+  alertmanager:
+    <<: *safe
+    image: prom/alertmanager:v0.35.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    volumes: ["./alertmanager:/etc/alertmanager:ro", "alertmanager:/alertmanager"]
+    networks: [watch]
+    mem_limit: 128m
+
+  notify:
+    <<: *safe
+    image: node:24.24.0-alpine
+    command: ["node", "/app/server.js"]
+    user: node
+    read_only: true
+    environment: { NOTIFY_URL: "${NOTIFY_URL:-}" }
+    volumes: ["./notify:/app:ro"]
+    networks: [watch]
+    mem_limit: 96m
+
+  blackbox:
+    <<: *safe
+    image: prom/blackbox-exporter:v0.30.0
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes: ["./blackbox.yml:/etc/blackbox/blackbox.yml:ro"]
+    networks: [watch]
+    mem_limit: 64m
+
+  machine:
+    <<: *safe
+    image: prom/node-exporter:v1.13.1
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
+    networks: [watch]
+    mem_limit: 64m
+
+  grafana:
+    <<: *safe
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD first}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes: ["./grafana/provisioning:/etc/grafana/provisioning:ro", "./grafana/dashboards:/etc/dashboards:ro", "grafana:/var/lib/grafana"]
+    networks: [watch]
+    mem_limit: 512m
+
+networks:
+  front:
+  watch:
+
+volumes:
+  caddy:
+  prometheus:
+  alertmanager:
+  grafana:

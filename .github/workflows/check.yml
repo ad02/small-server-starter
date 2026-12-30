@@ -1,0 +1,31 @@
+name: check
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: terraform } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: 1.17.3 }
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+      - run: terraform test # a pretend AWS: no account, no cost
+  stack:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: stack } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: GRAFANA_PASSWORD=check docker compose config -q
+      - run: docker run --rm --entrypoint promtool -v "$PWD/prometheus:/p" -w /p prom/prometheus:v3.17.0 check config --syntax-only prometheus.yml
+      - run: docker run --rm --entrypoint promtool -v "$PWD/prometheus:/p" -w /p prom/prometheus:v3.17.0 test rules alerts.test.yml
+      - run: docker run --rm --entrypoint amtool -v "$PWD/alertmanager:/a" prom/alertmanager:v0.35.1 check-config /a/alertmanager.yml
+  practice-outage:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash drill/drill.sh

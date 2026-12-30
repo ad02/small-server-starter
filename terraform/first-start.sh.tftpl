@@ -1,0 +1,19 @@
+#!/bin/bash
+# Runs once, when the server starts for the first time.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -yq docker.io docker-compose-v2 git unattended-upgrades
+snap install aws-cli --classic
+
+git init -q /opt/${name} && cd /opt/${name}
+git fetch -q --depth 1 "${repo}" "${commit}" && git checkout -q FETCH_HEAD
+cd stack
+
+printf -- '- targets: ["https://%s/"]\n' "${site_address}" > prometheus/pages.yml
+umask 077
+{
+  echo "SITE_ADDRESS=${site_address}"
+  echo "GRAFANA_PASSWORD=$(/snap/bin/aws ssm get-parameter --region "${region}" --name "/${name}/grafana-password" --with-decryption --query Parameter.Value --output text)"
+} > .env
+docker compose up -d --wait

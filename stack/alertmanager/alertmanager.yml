@@ -1,0 +1,16 @@
+route:
+  receiver: people
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+
+# When the site is down, the other alerts are symptoms. One message is enough.
+inhibit_rules:
+  - source_matchers: [alertname = SiteDown]
+    target_matchers: [alertname =~ "ManyErrors|SlowPages|NotBeingWatched"]
+
+receivers:
+  - name: people
+    webhook_configs:
+      - { url: "http://notify:9000/alerts", send_resolved: true }

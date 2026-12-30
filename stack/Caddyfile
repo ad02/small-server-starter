@@ -1,0 +1,13 @@
+# With a real domain in SITE_ADDRESS, Caddy gets and renews the certificate by itself.
+{$SITE_ADDRESS::80} {
+	encode
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	@private path /metrics /drill/*
+	respond @private 404
+	reverse_proxy app:8080
+}
